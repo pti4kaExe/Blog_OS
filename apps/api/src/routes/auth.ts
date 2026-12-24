@@ -134,7 +134,10 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       const host = String(Array.isArray(rawHost) ? rawHost[0] : (rawHost ?? '')).split(',')[0]?.trim() ?? ''
       const rawProto = headers['x-forwarded-proto'] ?? request.protocol
       const proto = String(Array.isArray(rawProto) ? rawProto[0] : (rawProto ?? 'https')).split(',')[0]?.trim() ?? 'https'
-      const base = env.PUBLIC_API_URL || (host ? `${proto}://${host}` : '')
+      // Приоритет — реальный хост запроса (Vercel). PUBLIC_API_URL может
+      // остаться от старого стенда (Render) и тогда «самовосстановление»
+      // само же уводило вебхук на Render.
+      const base = (host ? `${proto}://${host}` : '') || env.PUBLIC_API_URL
       if (base) await ensureWebhook(base)
     }
 
