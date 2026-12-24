@@ -3467,3 +3467,141 @@ button.list-btn { width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   .pet-companion-cookie { animation: none; opacity: 1; }
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+   Подписка и пейволл (Telegram Stars)
+   Экран «Подписка», компактный бейдж в шапке и карточки тарифов в пейволле.
+   Палитра — токены темы (Dark Kawaii / Ink), без собственных цветов.
+   ══════════════════════════════════════════════════════════════════════════ */
+
+.billing-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 0 var(--sp-3);
+  border-radius: var(--r-full);
+  border: 1px solid var(--hairline);
+  background: var(--surface-overlay);
+  color: var(--label-secondary);
+  font-size: var(--t-footnote-size); font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+              color var(--dur-fast) var(--ease-out),
+              transform var(--dur-fast) var(--ease-out);
+}
+.billing-pill:hover { color: var(--label-primary); transform: translateY(-1px); }
+.billing-pill:focus-visible { outline: 2px solid var(--tint); outline-offset: 2px; }
+.billing-pill[data-tone='warn'] { background: var(--warning-soft); color: var(--warning); border-color: transparent; }
+.billing-pill[data-tone='bad'] { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+.billing-pill[data-tone='good'] { background: var(--success-soft); color: var(--success); border-color: transparent; }
+
+.billing-view { display: flex; flex-direction: column; gap: var(--sp-5); }
+.billing-view > .card { margin-top: 0; }
+
+.billing-status-head { display: flex; align-items: flex-start; gap: var(--sp-3); flex-wrap: wrap; }
+.billing-status-icon {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px;
+  border-radius: var(--r-md);
+  background: linear-gradient(135deg, var(--tint-soft), rgba(184, 154, 255, 0.14));
+  color: var(--tint-label);
+}
+.billing-status-title { flex: 1 1 260px; min-width: 0; }
+.billing-status-kicker {
+  display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap;
+  font-size: var(--t-caption-size); letter-spacing: var(--t-caption-ls);
+  text-transform: uppercase; color: var(--label-tertiary);
+}
+.billing-headline {
+  margin: var(--sp-2) 0 var(--sp-1);
+  font-family: var(--font-display);
+  font-size: var(--t-title2-size); line-height: var(--t-title2-lh);
+  letter-spacing: var(--t-title2-ls); font-weight: var(--t-title2-fw);
+  color: var(--label-primary);
+}
+.billing-sub { margin: 0; color: var(--label-secondary); font-size: var(--t-callout-size); max-width: var(--measure); }
+.billing-check { flex: none; }
+.billing-checked { margin-top: var(--sp-2); }
+.billing-dates { margin-top: var(--sp-3); }
+.billing-dates a { color: var(--tint-label); }
+
+.billing-usage { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); margin-top: var(--sp-5); }
+.billing-usage-item {
+  display: flex; flex-direction: column; gap: var(--sp-2);
+  padding: var(--sp-4);
+  border-radius: var(--r-md);
+  border: 1px solid var(--hairline);
+  background: var(--surface-overlay);
+}
+.billing-usage-top { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); flex-wrap: wrap; }
+.billing-usage-label { font-weight: 600; font-size: var(--t-subhead-size); color: var(--label-primary); }
+.billing-usage-value { color: var(--label-secondary); font-size: var(--t-footnote-size); font-variant-numeric: tabular-nums; }
+.billing-usage-hint { line-height: 1.45; }
+
+.billing-plans-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); flex-wrap: wrap; margin-bottom: var(--sp-4); }
+.billing-section-title {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: var(--t-title3-size); line-height: var(--t-title3-lh);
+  letter-spacing: var(--t-title3-ls); font-weight: var(--t-title3-fw);
+}
+.billing-section-sub { margin: 0; max-width: 62ch; }
+
+.billing-plans-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-4); }
+.billing-plan {
+  display: flex; flex-direction: column; gap: var(--sp-3);
+  padding: var(--sp-5);
+  border-radius: var(--r-lg);
+  border: 1px solid var(--card-edge);
+  background: var(--surface-raised);
+  box-shadow: var(--card-shadow);
+  transition: transform var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.billing-plan:hover { transform: translateY(-2px); border-color: var(--tint); }
+.billing-plan[data-current='true'] { border-color: var(--tint); }
+.billing-plan-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
+.billing-plan-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--t-title3-size); line-height: var(--t-title3-lh);
+  letter-spacing: var(--t-title3-ls); font-weight: var(--t-title3-fw);
+}
+.billing-plan-price { display: flex; align-items: baseline; gap: 4px; }
+.billing-plan-rub {
+  font-family: var(--font-display);
+  font-size: var(--t-title2-size); line-height: 1.1;
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--label-primary);
+}
+.billing-plan-per { color: var(--label-tertiary); font-size: var(--t-footnote-size); }
+.billing-plan-stars { display: inline-flex; align-items: center; gap: 6px; color: var(--label-secondary); font-size: var(--t-footnote-size); }
+.billing-plan-stars svg { color: var(--warning); }
+.billing-plan-feats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; color: var(--label-secondary); font-size: var(--t-callout-size); }
+.billing-plan-feats li { display: flex; align-items: flex-start; gap: 8px; }
+.billing-plan-feats svg { flex: none; margin-top: 2px; color: var(--success); }
+.billing-plan-cta { width: 100%; margin-top: 4px; }
+
+.billing-plans > .notice,
+.billing-plans-card > .notice { margin-top: var(--sp-4); }
+.billing-notice-actions { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; margin-top: var(--sp-2); }
+.billing-notice-actions a { color: var(--tint-label); }
+
+.paywall-body { display: flex; flex-direction: column; gap: var(--sp-4); }
+.paywall-hint { margin-top: 6px; }
+.paywall-foot { display: flex; align-items: center; gap: 6px; }
+
+@media (max-width: 720px) {
+  .billing-plans-grid { grid-template-columns: 1fr; }
+  .billing-usage { grid-template-columns: 1fr; }
+  .billing-check { width: 100%; }
+}
+
+@media (max-width: 520px) {
+  .billing-pill span { display: none; }
+  .billing-pill { padding: 0 9px; }
+  .billing-plan { padding: var(--sp-4); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .billing-plan:hover, .billing-pill:hover { transform: none; }
+  .billing-plan, .billing-pill { transition: none; }
+}

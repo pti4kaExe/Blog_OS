@@ -17,6 +17,8 @@
 
 const DEFAULT_BASE = 'http://localhost:3000'
 export const TOKEN_KEY = 'blogos.token.v1'
+/** Событие окна: AI-запрос упёрся в пейволл (402). Слушает CloudApp. */
+export const PAYWALL_EVENT = 'blogos:paywall'
 // Обычные запросы. Учитываем холодный старт бесплатного Render: сервис
 // просыпается 30–60 секунд, поэтому 20 с мало даже для списков.
 const DEFAULT_TIMEOUT = 45000
@@ -159,15 +161,28 @@ async function request(method, path, { body, query, timeout = DEFAULT_TIMEOUT } 
 
   if (!response.ok) {
     const envelope = payload && typeof payload === 'object' ? payload.error : null
-    throw new ApiError({
-      status: response.status,
-      code: (envelope && envelope.code) || STATUS_CODES[response.status] || 'internal',
-      message:
-        (envelope && envelope.message) ||
-        (raw && raw.length < 300 ? raw : '') ||
-        `Ошибка сервера (${response.status})`,
-      details: envelope && envelope.details !== undefined ? envelope.details : null,
-    })
+    const code = (envelope && envelope.code) || STATUS_CODES[response.status] || 'internal'
+    const details = envelope && envelope.details !== undefined ? envelope.details : null
+    const message =
+      (envelope && envelope.message) ||
+      (raw && raw.length < 300 ? raw : '') ||
+      `Ошибка сервера (${response.status})`
+    /* Пейволл: 402 с кодом payment_required / ai_quota_exceeded открывает
+       модалку тарифов в CloudApp. Событие — чтобы не протаскивать обработчик
+       через все шаги конвейера: ошибка приходит из любого AI-запроса. */
+    if (
+      response.status === 402
+      && (code === 'payment_required' || code === 'ai_quota_exceeded')
+      && typeof window !== 'undefined'
+      && typeof window.dispatchEvent === 'function'
+    ) {
+      try {
+        window.dispatchEvent(new CustomEvent(PAYWALL_EVENT, { detail: { code, message, details, status: 402 } }))
+      } catch {
+        // старый браузер без CustomEvent — ошибка всё равно дойдёт до экрана
+      }
+    }
+    throw new ApiError({ status: response.status, code, message, details })
   }
 
   return payload
@@ -255,6 +270,13 @@ export const api = {
     me: () => get('/users/me'),
     updateMe: (body) => patch('/users/me', body),
     deleteMe: () => del('/users/me'),
+  },
+
+  /* Подписка и оплата Telegram Stars. Ошибки 402 несут code/details
+     (payment_required / ai_quota_exceeded) — их разбирает пейволл. */
+  billing: {
+    status: () => get('/billing/status'),
+    checkout: (plan) => post('/billing/checkout', { plan }),
   },
 
   /* 2. Каналы (author_profiles) — 6 методов */

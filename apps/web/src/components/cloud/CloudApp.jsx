@@ -1,12 +1,13 @@
 import {
   Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState,
 } from 'react'
-import { Plus, ShieldCheck } from 'lucide-react'
-import api, { itemsOf } from '../../api/client.js'
+import { Plus, ShieldCheck, Sparkles } from 'lucide-react'
+import api, { itemsOf, PAYWALL_EVENT } from '../../api/client.js'
 import { useRegisterCommands } from '../../lib/commands.jsx'
 import {
   apiErrorMessage, isOffline, labelOf, PLATFORMS, plural,
 } from '../../lib/format.js'
+import { billingBadge, billingTone, paywallResolved } from '../../lib/billing.js'
 import {
   ConfirmDialog, EmptyState, ErrorState, InlineError, Loading, Notice, Select, Tag,
 } from '../ui.jsx'
@@ -23,6 +24,8 @@ const CloudRadarView = lazy(() => import('./CloudRadarView.jsx'))
 const KnowledgeView = lazy(() => import('./KnowledgeView.jsx'))
 const PostsView = lazy(() => import('./PostsView.jsx'))
 const SettingsView = lazy(() => import('./SettingsView.jsx'))
+const BillingView = lazy(() => import('./BillingView.jsx'))
+const PaywallModal = lazy(() => import('./PaywallModal.jsx'))
 
 const CHANNEL_KEY = 'blogos.channel.v1'
 
@@ -78,6 +81,15 @@ export default function CloudApp({ onUseLocal }) {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
+
+  /* Подписка: статус нужен бейджу в шапке/сайдбаре, экрану «Подписка» и
+     пейволлу. Источник — только GET /billing/status. */
+  const [billing, setBilling] = useState(null)
+  const [billingState, setBillingState] = useState('idle') // idle | loading | ready | error
+  const [billingError, setBillingError] = useState(null)
+  const [billingFlash, setBillingFlash] = useState(null)
+  const [paywall, setPaywall] = useState(null)
+  const billingRef = useRef(null)
 
   const activeChannel = useMemo(
     () => channels.find((channel) => String(channel.id) === String(activeId)) || null,
@@ -198,6 +210,10 @@ export default function CloudApp({ onUseLocal }) {
     setUser(result.user)
     setSessionState('ready')
     setView('pipeline')
+    setBilling(null)
+    setBillingState('idle')
+    setPaywall(null)
+    setBillingFlash(null)
     await loadChannels()
     // После входа уточняем профиль (GET /users/me): счётчик каналов и роль
     try {
@@ -221,6 +237,11 @@ export default function CloudApp({ onUseLocal }) {
     setChannelsState('idle')
     setView('pipeline')
     setSessionState('login')
+    setBilling(null)
+    setBillingState('idle')
+    setBillingError(null)
+    setBillingFlash(null)
+    setPaywall(null)
   }
 
   const retryBoot = () => {
@@ -275,6 +296,73 @@ export default function CloudApp({ onUseLocal }) {
     }
   }
 
+  /* ------------------------------- подписка -------------------------------- */
+
+  useEffect(() => { billingRef.current = billing }, [billing])
+
+  const refreshBilling = useCallback(async () => {
+    setBillingError(null)
+    setBillingState((prev) => (prev === 'ready' ? 'ready' : 'loading'))
+    try {
+      const data = await api.billing.status()
+      setBilling(data || null)
+      setBillingState('ready')
+      return data
+    } catch (error) {
+      if (error?.status === 401) return null
+      setBillingError(error)
+      setBillingState((prev) => (prev === 'ready' ? 'ready' : 'error'))
+      return null
+    }
+  }, [])
+
+  /* Статус подписки: при входе, при возврате фокуса в окно (после оплаты в
+     Telegram) и при заходе на экран «Подписка». */
+  useEffect(() => {
+    if (sessionState !== 'ready') return undefined
+    refreshBilling()
+    const onFocus = () => { refreshBilling() }
+    const onVisible = () => { if (document.visibilityState === 'visible') refreshBilling() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [sessionState, refreshBilling])
+
+  useEffect(() => {
+    if (sessionState === 'ready' && view === 'billing') refreshBilling()
+  }, [sessionState, view, refreshBilling])
+
+  /* 402 из любого AI-запроса: client.js шлёт PAYWALL_EVENT, показываем
+     модалку тарифов поверх текущего экрана. */
+  useEffect(() => {
+    const onPaywall = (event) => {
+      const detail = (event && event.detail) || {}
+      setPaywall({
+        code: detail.code || 'payment_required',
+        message: detail.message || '',
+        details: detail.details || {},
+        openedBilling: billingRef.current,
+      })
+      refreshBilling()
+    }
+    window.addEventListener(PAYWALL_EVENT, onPaywall)
+    return () => window.removeEventListener(PAYWALL_EVENT, onPaywall)
+  }, [refreshBilling])
+
+  /* Оплата прошла: статус обновился (active / другой тариф / сброшенный
+     счётчик) — пейволл исчезает. */
+  useEffect(() => {
+    if (!paywall || !billing) return
+    if (paywall.openedBilling === billing) return
+    if (paywallResolved(paywall, billing)) {
+      setPaywall(null)
+      setBillingFlash('Оплата получена — тариф активен.')
+    }
+  }, [paywall, billing])
+
   /* Команды палитры ⌘K: прямой путь к любому экрану и действию.
      Регистрируются всегда — хук нельзя вызывать условно, а список
      сам пустеет, пока сессия не готова. */
@@ -305,6 +393,14 @@ export default function CloudApp({ onUseLocal }) {
       hint: 'профиль, расходы, удаление',
       disabled: view === 'settings',
       run: () => setView('settings'),
+    })
+    commands.push({
+      id: 'cloud:view:billing',
+      group: 'Экраны',
+      title: 'Подписка',
+      hint: 'тариф, лимиты, оплата звёздами',
+      disabled: view === 'billing',
+      run: () => setView('billing'),
     })
 
     for (const channel of channels) {
@@ -412,16 +508,35 @@ export default function CloudApp({ onUseLocal }) {
 
   const sectionTitle = view === 'settings'
     ? 'Настройки'
-    : (CLOUD_SECTIONS.find((item) => item.key === view) || {}).label
+    : view === 'billing'
+      ? 'Подписка'
+      : (CLOUD_SECTIONS.find((item) => item.key === view) || {}).label
+  const billingText = billingBadge(billing)
 
   return (
     <>
     <AppShell
-      title={activeChannel && view !== 'settings' ? `${activeChannel.name} · ${sectionTitle}` : sectionTitle}
-      actions={activeChannel && (
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => openChannelForm(activeChannel)}>
-          Настройки канала
-        </button>
+      title={activeChannel && view !== 'settings' && view !== 'billing' ? `${activeChannel.name} · ${sectionTitle}` : sectionTitle}
+      actions={(
+        <>
+          {billingText && (
+            <button
+              type="button"
+              className="billing-pill"
+              data-tone={billingTone(billing)}
+              onClick={() => setView('billing')}
+              title="Подписка и лимиты"
+            >
+              <Icon as={Sparkles} size="sm" />
+              <span>{billingText}</span>
+            </button>
+          )}
+          {activeChannel && (
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => openChannelForm(activeChannel)}>
+              Настройки канала
+            </button>
+          )}
+        </>
       )}
       sidebar={(
         <CloudSidebar
@@ -436,6 +551,7 @@ export default function CloudApp({ onUseLocal }) {
           onPalette={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true }))}
           onLogout={logout}
           onUseLocal={onUseLocal}
+          billing={billing}
         />
       )}
     >
@@ -447,6 +563,29 @@ export default function CloudApp({ onUseLocal }) {
             {isOffline(channelsError) && (
               <button type="button" className="btn btn-sm btn-ghost" onClick={onUseLocal}>Локальный режим</button>
             )}
+          </Notice>
+        </div>
+      )}
+
+      {billingFlash && (
+        <div className="mb-4">
+          <Notice kind="good">
+            {billingFlash}{' '}
+            <button type="button" className="btn btn-sm btn-ghost" onClick={() => setBillingFlash(null)}>
+              Скрыть
+            </button>
+          </Notice>
+        </div>
+      )}
+
+      {billing && billing.status === 'expired' && view !== 'billing' && (
+        <div className="mb-4">
+          <Notice kind="warn">
+            {billing.plan === 'trial' ? 'Пробный период закончился.' : 'Подписка истекла.'}{' '}
+            AI-функции недоступны — выберите тариф, чтобы продолжить.{' '}
+            <button type="button" className="btn btn-sm" onClick={() => setView('billing')}>
+              Подписка
+            </button>
           </Notice>
         </div>
       )}
@@ -463,7 +602,7 @@ export default function CloudApp({ onUseLocal }) {
         </section>
       )}
 
-      {channelsState !== 'loading' && channels.length === 0 && !channelsError && (
+      {channelsState !== 'loading' && channels.length === 0 && !channelsError && view !== 'billing' && (
         <section className="card first-channel-card">
           <div className="first-channel-pet" aria-hidden="true">
             <img src={`${import.meta.env.BASE_URL}blogos-pet-cat.png`} alt="" loading="eager" decoding="async" />
@@ -487,7 +626,7 @@ export default function CloudApp({ onUseLocal }) {
         </section>
       )}
 
-      {!activeChannel && channels.length > 0 && (
+      {!activeChannel && channels.length > 0 && view !== 'billing' && (
         <section className="card">
           <EmptyState title="Выберите канал">Активный канал задаёт стиль, черновики и расходы.</EmptyState>
         </section>
@@ -529,6 +668,14 @@ export default function CloudApp({ onUseLocal }) {
         )}
         {activeChannel && view === 'knowledge' && (
           <KnowledgeView key={activeChannel.id} channel={activeChannel} onUseLocal={onUseLocal} />
+        )}
+        {view === 'billing' && (
+          <BillingView
+            billing={billing}
+            billingState={billingState}
+            billingError={billingError}
+            onRefresh={refreshBilling}
+          />
         )}
         {/* Настройки не требуют активного канала: это уровень аккаунта,
             а не конвейера поста. */}
@@ -600,6 +747,17 @@ export default function CloudApp({ onUseLocal }) {
       onView={setView}
       onStep={(step) => { setView('pipeline'); setRequestedStep(step) }}
     />
+    {paywall && (
+      <Suspense fallback={null}>
+        <PaywallModal
+          open={Boolean(paywall)}
+          paywall={paywall}
+          billing={billing}
+          onClose={() => setPaywall(null)}
+          onRefresh={refreshBilling}
+        />
+      </Suspense>
+    )}
     </>
   )
 }

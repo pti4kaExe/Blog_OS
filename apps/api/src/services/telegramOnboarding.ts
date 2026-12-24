@@ -13,6 +13,8 @@
  */
 import type { SessionUser } from '../auth.ts'
 import { assertRateAllowed } from './authRateLimit.ts'
+import { AppError } from '../errors.ts'
+import { assertCanCreateChannel, ensureSubscription } from './billing.ts'
 import { env } from '../env.ts'
 import * as authorProfiles from '../repositories/authorProfiles.ts'
 import * as tovRepo from '../repositories/tov.ts'
@@ -130,7 +132,16 @@ async function analyzeChannel(link: ChannelLink, from: TelegramUser): Promise<st
   if (!analysis) return TOO_SHORT_REPLY
 
   const user = await findOrCreateUser(from)
-  const profile = await findOrCreateProfile(user.id, link.channel)
+  let profile: authorProfiles.Row
+  try {
+    profile = await findOrCreateProfile(user.id, link.channel)
+  } catch (error) {
+    // Лимит каналов по тарифу: бот не должен создавать каналы сверх оплаченного.
+    if (error instanceof AppError && error.code === 'payment_required') {
+      return 'Лимит каналов на вашем тарифе исчерпан. Оформите подписку на сайте BlogOS или перейдите на тариф «Про» — тогда разберу и этот канал.'
+    }
+    throw error
+  }
   // Тот же upsert, что и в POST /author-profiles/{id}/tov/analyze.
   await tovRepo.upsert(Number(profile.id), analysis.input)
 
@@ -139,8 +150,13 @@ async function analyzeChannel(link: ChannelLink, from: TelegramUser): Promise<st
 
 async function findOrCreateUser(from: TelegramUser): Promise<SessionUser> {
   const existing = await users.findByTelegramId(from.id)
-  if (existing) return existing
-  return users.create(from.id, displayName(from))
+  if (existing) {
+    await ensureSubscription(existing.id)
+    return existing
+  }
+  const created = await users.create(from.id, displayName(from))
+  await ensureSubscription(created.id)
+  return created
 }
 
 /**
@@ -157,6 +173,9 @@ async function findOrCreateProfile(userId: number, channel: string): Promise<aut
   const wanted = channel.toLowerCase()
   const existing = listed.items.find((profile) => String(profile.name).toLowerCase() === wanted)
   if (existing) return existing
+
+  // Новый канал — только в пределах тарифа (trial/starter — 1, pro — 3).
+  await assertCanCreateChannel(userId)
 
   return authorProfiles.create(userId, {
     name: channel,

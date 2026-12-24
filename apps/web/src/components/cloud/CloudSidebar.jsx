@@ -1,7 +1,8 @@
 import {
-  BookOpen, Cloud, Command, FileStack, LogOut, Plus, Radar, Settings, Workflow,
+  BookOpen, Cloud, Command, FileStack, LogOut, Plus, Radar, Settings, Wallet, Workflow,
 } from 'lucide-react'
 import { labelOf, PLATFORMS } from '../../lib/format.js'
+import { billingBadge } from '../../lib/billing.js'
 import { Select } from '../ui.jsx'
 import { PALETTE_HINT } from '../ui/CommandPalette.jsx'
 import {
@@ -28,9 +29,10 @@ export const CLOUD_SECTIONS = [
  */
 export default function CloudSidebar({
   user, channels, activeId, onChannel, view, onView,
-  onNewChannel, onPalette, onLogout, onUseLocal, disabled,
+  onNewChannel, onPalette, onLogout, onUseLocal, disabled, billing,
 }) {
   const roleLabel = user?.role === 'admin' ? 'администратор' : 'автор'
+  const billingText = billingBadge(billing)
 
   return (
     <>
@@ -83,6 +85,14 @@ export default function CloudSidebar({
           </span>
         </button>
 
+        <SideItem
+          icon={Wallet}
+          label="Подписка"
+          badge={billingText || undefined}
+          active={view === 'billing'}
+          onClick={() => onView('billing')}
+          title="Тариф, лимиты и оплата звёздами"
+        />
         <SideItem
           icon={Settings}
           label="Настройки"

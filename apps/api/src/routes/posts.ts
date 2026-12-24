@@ -12,6 +12,7 @@ import {
   PlatformError,
   type PlatformName,
 } from '../services/adapters/index.ts'
+import { assertEmbeddingsModelAccess } from '../services/billing.ts'
 import { recalcPostEmbeddings } from '../services/embeddings/store.ts'
 import { contentTypeSchema, platformSchema } from './schemas.ts'
 
@@ -81,6 +82,8 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
       await ownProfile(request.user!.id, profileId)
       const body = parseBody(createSchema, request.body)
       assertLength(body.content_type, body.text)
+      // Внешние эмбеддинги — AI-функция: закрыта при неактивной подписке/квоте.
+      await assertEmbeddingsModelAccess(profileId)
       const created = await posts.create(profileId, {
         content_type: body.content_type,
         text: body.text,
@@ -101,6 +104,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
       const profileId = paramsId(request.params)
       await ownProfile(request.user!.id, profileId)
       const body = parseBody(importSchema, request.body)
+      await assertEmbeddingsModelAccess(profileId)
 
       let items
       try {
@@ -191,6 +195,7 @@ export async function postRoutes(app: FastifyInstance): Promise<void> {
       await ownProfile(request.user!.id, profileId)
       const post = await ownPost(request.user!.id, postId, profileId)
       const body = parseBody(updateSchema, request.body)
+      if (body.text !== undefined) await assertEmbeddingsModelAccess(profileId)
 
       const contentType = body.content_type ?? String(post.content_type)
       const text = body.text ?? String(post.text)

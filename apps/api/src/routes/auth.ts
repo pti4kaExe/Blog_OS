@@ -23,6 +23,11 @@ import * as users from '../repositories/users.ts'
 import { assertRateAllowed } from '../services/authRateLimit.ts'
 import { claimCode, cleanupOldCodes, confirmCode, createCode, expireCode, getCode } from '../services/loginCodes.ts'
 import { ingestChatMessage } from '../services/telegramChatIngest.ts'
+import {
+  ensureSubscription,
+  handlePreCheckoutQuery,
+  handleSuccessfulPayment,
+} from '../services/billing.ts'
 import { handleBotMessage } from '../services/telegramOnboarding.ts'
 import {
   botUsername,
@@ -56,8 +61,15 @@ const statusQuerySchema = z.object({
 
 async function upsertUser(telegramId: number | string, name: string) {
   const existing = await users.findByTelegramId(telegramId)
-  if (existing) return existing
-  return users.create(telegramId, name)
+  if (existing) {
+    // Триал стартует с регистрации; для старых строк это безопасный no-op,
+    // а для пользователей, созданных в обход входа, — ленивое создание.
+    await ensureSubscription(existing.id)
+    return existing
+  }
+  const created = await users.create(telegramId, name)
+  await ensureSubscription(created.id)
+  return created
 }
 
 /** IP для ограничителя частоты: за прокси берём первый адрес из X-Forwarded-For. */
@@ -207,7 +219,36 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     }
 
     const update = request.body as TelegramUpdate | null
-    const message = update?.message
+    if (!update) return reply.status(200).send({ ok: true })
+
+    // Оплата Telegram Stars. pre_checkout_query приходит без message и требует
+    // ответа ВСЕГДА; successful_payment — без text. Обрабатываем до текстовых
+    // веток (вход/онбординг/группы) и в любом случае отвечаем 200.
+    if (update.pre_checkout_query) {
+      try {
+        await handlePreCheckoutQuery(update.pre_checkout_query)
+      } catch (error) {
+        request.log.warn({ err: error }, 'pre_checkout_query не обработан')
+      }
+      return reply.status(200).send({ ok: true })
+    }
+
+    const message = update.message
+    if (message?.successful_payment) {
+      try {
+        const paid = await handleSuccessfulPayment(message)
+        if (paid && message.chat) {
+          await sendMessage(
+            message.chat.id,
+            'Оплата получена — тариф активирован. Откройте BlogOS, чтобы продолжить.',
+          )
+        }
+      } catch (error) {
+        request.log.warn({ err: error }, 'successful_payment не обработан')
+      }
+      return reply.status(200).send({ ok: true })
+    }
+
     // Отвечаем 200 всегда, иначе Telegram будет повторять доставку.
     if (!message?.text || !message.chat || !message.from) return reply.status(200).send({ ok: true })
 

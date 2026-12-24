@@ -47,6 +47,7 @@ function screenPhrase(view) {
   if (view === 'radar') return 'CommentRadar помогает увидеть, какие темы цепляют людей'
   if (view === 'knowledge') return 'База знаний — кладём факты сюда, чтобы черновики были плотнее'
   if (view === 'settings') return 'В настройках можно докрутить голос, правила и мои подсказки'
+  if (view === 'billing') return 'Подписка: лимиты AI-действий и оплата звёздами — всё на одном экране'
   return null
 }
 

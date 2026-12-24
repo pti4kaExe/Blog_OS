@@ -6,6 +6,7 @@ import { requireUser } from '../auth.ts'
 import { unprocessable } from '../errors.ts'
 import { listQuerySchema, parseBody, parseQuery, paramsId, toListOptions } from '../lib/query.ts'
 import * as profiles from '../repositories/authorProfiles.ts'
+import { assertCanCreateChannel } from '../services/billing.ts'
 import { getUsage } from '../services/cost.ts'
 import { contentSettingsSchema, platformSchema } from './schemas.ts'
 
@@ -43,6 +44,9 @@ export async function authorProfileRoutes(app: FastifyInstance): Promise<void> {
   // POST /author-profiles
   app.post('/author-profiles', { preHandler: requireUser }, async (request, reply) => {
     const body = parseBody(createSchema, request.body)
+    // Лимит каналов по тарифу (trial/starter — 1, pro — 3); в NODE_ENV=test
+    // обход включён, чтобы старые тесты могли создавать много каналов.
+    await assertCanCreateChannel(request.user!.id)
     const count = await profiles.countForUser(request.user!.id)
     if (count >= MAX_PROFILES_PER_USER) {
       throw unprocessable(`Лимит каналов: ${MAX_PROFILES_PER_USER} на пользователя`, {

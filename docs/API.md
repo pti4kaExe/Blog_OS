@@ -1,4 +1,4 @@
-# BlogOS API — контракт на 59 методов
+# BlogOS API — контракт на 61 метод
 
 Версия 2.0. Источник: ТЗ v1.1, раздел 8 «Методы и внешние сервисы».
 Этот файл — единственный источник истины для сервера, клиента и тестов.
@@ -29,8 +29,12 @@
 | 403 | `forbidden` | Запись принадлежит другому пользователю; не хватает роли `admin` |
 | 404 | `not_found` | Запись не существует **или** чужая (не различаем: не раскрываем существование) |
 | 409 | `conflict` | Нарушение уникальности: `tov_profiles.author_id`, `(author_id, external_id)`, `(source_id, external_id)`, `(generation_run_id, golden_id)` |
-| 422 | `unprocessable` | Данные валидны по форме, но неприменимы: профиль стиля без 180 символов, статус `approved` без `approved_at`, публикация черновика с пропусками `[дополните: …]` |
+| 409 | `telegram_not_linked` | `POST /billing/checkout`: у пользователя нет привязанного Telegram — счёт отправить некуда |
+| 402 | `payment_required` | Триал истёк или подписка неактивна: AI-функции закрыты; `details.reason` = `trial_expired` \| `subscription_expired`, `details.plans` — доступные тарифы |
+| 402 | `ai_quota_exceeded` | Исчерпан лимит AI-действий за период; `details` = `{ reason: "quota", used, limit, plan }` |
 | 402 | `ai_budget_exceeded` | Достигнут `monthly_cost_limit` канала и запрос требует AI явно (`strict_ai: true`): вызов не выполняется, `details.fallback` = `"rules"`. Без `strict_ai` метод отвечает `200` с откатом на правила |
+| 422 | `unprocessable` | Данные валидны по форме, но неприменимы: профиль стиля без 180 символов, статус `approved` без `approved_at`, публикация черновика с пропусками `[дополните: …]` |
+| 503 | `telegram_unavailable` | `POST /billing/checkout`: Telegram Bot API недоступен при выставлении счёта |
 | 429 | `rate_limited` | Слишком частые сканирования: `POST …/comments/scan` |
 | 500 | `internal` | Непредвиденная ошибка. Текст исключения наружу не отдаётся, попадает в лог |
 
@@ -51,6 +55,8 @@
 - Откат виден в ответе: `verified_without_ai: true` и `engine: "rules"`.
 - Каждый вызов (успешный и неудачный) пишется в `generation_runs`.
 - Превышение лимита: на 80% канала — `warning` в ответе `GET …/usage`; на 100% AI-вызовы не выполняются (`402 ai_budget_exceeded`), движок работает на правилах.
+- Биллинг: триал `trial` — 3 дня с регистрации, 1 канал, 20 AI-действий всего; `starter` («Старт») — 490 ₽/мес (250 звёзд), 1 канал, 150 AI-действий за 30 дней; `pro` («Про») — 990 ₽/мес (500 звёзд), 3 канала, 500 AI-действий за 30 дней. AI-действие = строка `generation_runs` по каналам пользователя (`author_profiles.user_id`); правиловые откаты без вызова модели не считаются.
+- Гейтинг AI-маршрутов централизован в `assertAiBudget`: сначала подписка и квота (`402 payment_required` / `402 ai_quota_exceeded`), затем существующий `monthly_cost_limit` канала (`402 ai_budget_exceeded` для `strict_ai`, иначе откат на правила).
 
 ---
 
@@ -480,8 +486,47 @@ RAG-поиск по фактам автора.
 ### `GET /evals/runs` — только `admin`
 `?generation_run_id=` → `{ items, next_cursor }`; без фильтра — сводка по прогонам, `created_at DESC`.
 
----
+## 12. Биллинг — 2 метода
 
+Тарифы: `trial` — 3 дня с регистрации, 1 канал, 20 AI-действий всего;
+`starter` («Старт») — 490 ₽/мес (250 звёзд), 1 канал, 150 AI-действий/30 дней;
+`pro` («Про») — 990 ₽/мес (500 звёзд), 3 канала, 500 AI-действий/30 дней.
+AI-действие — строка `generation_runs` по каналам пользователя. Цены и звёзды — env
+(`STARTER_PRICE_RUB`, `PRO_PRICE_RUB`, `BILLING_STARTER_STARS`, `BILLING_PRO_STARS`),
+длительность триала — `TRIAL_DAYS`.
+
+### `GET /billing/status`
+Bearer. Ответ `200`:
+```json
+{
+  "plan": "trial",
+  "status": "trial",
+  "trial_ends_at": "2026-12-27T23:00:00.000Z",
+  "period_end": null,
+  "days_left": 3,
+  "ai": { "used": 0, "limit": 20 },
+  "channels": { "used": 1, "limit": 1 },
+  "plans": [
+    { "id": "starter", "title": "Старт", "price_rub": 490, "stars": 250, "channels": 1, "ai_per_month": 150, "days": 30 },
+    { "id": "pro", "title": "Про", "price_rub": 990, "stars": 500, "channels": 3, "ai_per_month": 500, "days": 30 }
+  ],
+  "bot_username": "blogos_login_bot",
+  "currency": "XTR"
+}
+```
+`status`: `trial` (триал активен) | `active` (платный период активен) | `expired` (триал или подписка истекли). `days_left` — дней до конца текущего периода (0 при истёкшем). `period_end` = `null` для триала.
+
+### `POST /billing/checkout`
+Bearer. Тело `{ "plan": "starter" | "pro" }`. Ограничение: 5 попыток в минуту на пользователя (`429 rate_limited`).
+Ответ `200`: `{ "ok": true, "plan": "starter", "stars": 250, "message": "Счёт на 250 звёзд отправлен в бота @… — оплатите его в чате с ботом" }`.
+Создаёт `pending`-платёж и отправляет счёт Telegram Stars в личный чат с ботом (`currency: XTR`, `protect_content: true`, без `provider_token`).
+После оплаты Telegram присылает `pre_checkout_query` и `successful_payment` в `POST /telegram/webhook`; подписка активируется автоматически.
+Продление активной подписки: `period_end = period_end + 30 дней`, `period_start` не сдвигается; после истёкшего периода/триала — новый период с текущего момента. Повторная доставка того же `telegram_payment_charge_id` подписку не продлевает.
+Ошибки: `400 validation_error` — неизвестный тариф; `409 telegram_not_linked` — нет привязанного Telegram; `503 telegram_unavailable` — Telegram недоступен.
+
+Лимит каналов по тарифу: `trial`/`starter` — 1, `pro` — 3; превышение — `402 payment_required` с `details.reason = "channel_limit"` (в `NODE_ENV=test` лимит каналов не применяется, чтобы старые тесты могли создавать много каналов).
+
+---
 ## Сводка
 
 | № | Группа | Методов |
@@ -497,9 +542,10 @@ RAG-поиск по фактам автора.
 | 9 | Варианты ответа | 6 |
 | 10 | База знаний | 6 |
 | 11 | Служебные | 7 |
-| **Итого по контракту** | **11 групп** | **59** |
+| 12 | Биллинг | 2 |
+| **Итого по контракту** | **12 групп** | **61** |
 | 1a | Вход через Telegram-бота (служебные) | 3 |
-| **Всего методов** | **12 групп** | **62** |
+| **Всего методов** | **13 групп** | **64** |
 
 ## 1a. Вход через Telegram-бота — 3 служебных метода
 
@@ -534,7 +580,7 @@ RAG-поиск по фактам автора.
 Неизвестный код → `400 validation_error` с `details.reason = "code_not_found"`.
 
 ### `POST /telegram/webhook`
-Вызывает **Telegram**, не клиент. Заголовок `X-Telegram-Bot-Api-Secret-Token`
+Вызывает **Telegram**, не клиент. Кроме сообщений (вход по коду, онбординг, комментарии групп) принимает платёжные update: `pre_checkout_query` (всегда получает `answerPreCheckoutQuery`, `ok` только при совпадении pending-платежа, валюты XTR и суммы) и `message.successful_payment` (помечает платёж `paid` и активирует тариф; повтор того же charge_id не продлевает подписку). На платёжные update webhook тоже всегда отвечает `200`. Заголовок `X-Telegram-Bot-Api-Secret-Token`
 обязан совпадать с `TELEGRAM_WEBHOOK_SECRET`, иначе `401`; если секрет не задан — `503`.
 Принимает update с `/start login_<код>`: подтверждает код (одноразово),
 создаёт или находит пользователя и отвечает ему в чат. Всегда отвечает `200`,

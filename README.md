@@ -5,7 +5,7 @@
 Tone of Voice, находит обсуждения для ответов и помогает ответить в своём стиле.
 
 Версия 2.0 — это не прототип в браузере, а приложение целиком: React-клиент,
-серверное API на **59 методов**, база **PostgreSQL 16 + pgvector** (14 таблиц) и
+серверное API на **61 метод**, база **PostgreSQL 16 + pgvector** (14 таблиц) и
 развёртывание на бесплатном хостинге.
 
 ## Живая версия (бесплатные тарифы)
@@ -53,7 +53,7 @@ Tone of Voice, находит обсуждения для ответов и по
 |---|---|---|
 | Где считаются движки | только в браузере | в браузере (локальный режим) и на сервере (облачный); одни и те же чистые движки из `@blogos/engine` |
 | Данные | `localStorage` | PostgreSQL 16 + pgvector; `localStorage` остаётся офлайн-режимом |
-| API | нет | 59 методов в 11 группах — контракт в [docs/API.md](docs/API.md) |
+| API | нет | 61 метод в 12 группах — контракт в [docs/API.md](docs/API.md) |
 | Вход | нет | Telegram `initData` + JWT; dev-вход при `DEV_AUTH=1` |
 | AI | только правила | правила всегда и бесплатно, LLM — второй слой: `mock` / `deepseek` / `openai`, лимит расходов на канал |
 | RAG | нет | база знаний автора, векторы 1536 и HNSW-поиск |
@@ -96,7 +96,7 @@ npm run dev:web            # 3. терминал 2 — клиент, http://loca
 | Что | Адрес | Ожидаемый ответ |
 |---|---|---|
 | Клиент | http://localhost:5173 | интерфейс BlogOS |
-| API | http://localhost:3000 | `{"name":"BlogOS API","version":"2.0.0","methods":59,...}` |
+| API | http://localhost:3000 | `{"name":"BlogOS API","version":"2.0.0","methods":61,...}` |
 | Проверка живости | http://localhost:3000/health | `{"status":"ok","db":"ok","llm":"mock",...}` |
 
 В рабочей копии `.env` уже есть; на чистом клоне его надо скопировать из
@@ -165,11 +165,11 @@ npm run dev:api
 | Папка | Что внутри |
 |---|---|
 | `packages/engine/` | `@blogos/engine` — чистые функции движков: Tone of Voice, Narrative Engine, AntiCringe, CommentRadar. Без сети и DOM; используются и клиентом, и сервером. 49 тестов. |
-| `apps/api/` | `@blogos/api` — Fastify 5 + TypeScript: 11 групп методов, репозитории с проверкой владельца, LLM-провайдеры, эмбеддинги/RAG, адаптеры площадок, Evals. `scripts/migrate.ts`, `scripts/seed.ts`, `scripts/reset.ts`; тесты в `test/`. |
+| `apps/api/` | `@blogos/api` — Fastify 5 + TypeScript: 12 групп методов, репозитории с проверкой владельца, LLM-провайдеры, эмбеддинги/RAG, адаптеры площадок, Evals. `scripts/migrate.ts`, `scripts/seed.ts`, `scripts/reset.ts`; тесты в `test/`. |
 | `apps/web/` | `@blogos/web` — React 18 + Vite 8: локальный режим на `localStorage`, облачный режим через API, вход, экраны стиля/черновиков/проверки/радара/базы знаний. |
 | `db/sql/` | SQL-миграции — единственный источник схемы: `001_schema.sql` (14 таблиц, 17 внешних ключей, триггеры, HNSW-индекс) и последующие уточняющие файлы, например `002_align_17_relations.sql`. Применяются по порядку имён через `npm run db:migrate`. |
 | `scripts/` | `build-web.mjs`, `dev-web.mjs` — штатные обёртки Vite (единая точка входа для npm-скриптов, CI и Vercel). |
-| `docs/` | [docs/API.md](docs/API.md) и [docs/openapi.yaml](docs/openapi.yaml) — контракт 59 методов; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство; [docs/DECISIONS.md](docs/DECISIONS.md) — журнал решений; [docs/DB-REVIEW.md](docs/DB-REVIEW.md) — ревизия схемы; [docs/RUNBOOK.md](docs/RUNBOOK.md) — развёртывание. |
+| `docs/` | [docs/API.md](docs/API.md) и [docs/openapi.yaml](docs/openapi.yaml) — контракт 61 метод; [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — устройство; [docs/DECISIONS.md](docs/DECISIONS.md) — журнал решений; [docs/DB-REVIEW.md](docs/DB-REVIEW.md) — ревизия схемы; [docs/RUNBOOK.md](docs/RUNBOOK.md) — развёртывание. |
 | `.github/workflows/ci.yml` | CI: установка, миграции на PGlite, тесты движков и API, ревизия схемы БД, проверка контракта, сквозные проверки API, typecheck, сборка клиента. |
 | корень | `render.yaml` (API на Render), `vercel.json` (клиент на Vercel), `Dockerfile` + `.dockerignore`, `docker-compose.yml`, `.env.example`. |
 
@@ -286,7 +286,7 @@ npm run dev:api
 | `npm run test:api:sandbox` / `npm run test:e2e:sandbox` | Те же тесты одним процессом (`--test-isolation`). Нужны только в ограниченных средах, где запрещён запуск дочерних процессов; на обычной машине и в CI используется обычный запуск выше. |
 | `npm run test:db` | Ревизия схемы на живой базе: 14 таблиц, 17 внешних ключей, каскады, триггеры, HNSW. |
 | `npm run check:web-assets` | Страж адресов статики: абсолютный `/logo.svg` в JSX ломается в подпапке GitHub Pages (был битый логотип). Запускается и перед сборкой клиента. |
-| `npm run test:contract` | Проверка контракта: 59 методов в корне и под `/api/v1`, структурная проверка `docs/openapi.yaml` (59 операций). |
+| `npm run test:contract` | Проверка контракта: 61 метод в корне и под `/api/v1`, структурная проверка `docs/openapi.yaml` (59 операций). |
 | `npm run typecheck` | `tsc --noEmit` для API в строгом режиме. |
 | `npm run db:migrate` | Применяет `db/sql/*.sql` по порядку, отмечает применённое в `_migrations`; идемпотентно. |
 | `npm run db:seed` | Демо-данные: администратор, каналы, стиль, посты, черновики, источники, комментарии, база знаний, эталоны. |
@@ -297,7 +297,7 @@ npm run dev:api
 
 Порт клиента можно переопределить: `npm run dev -w @blogos/web -- 5174`.
 
-## 59 методов API
+## 61 метод API
 
 Контракт — [docs/API.md](docs/API.md) (единственный источник истины для сервера,
 клиента и тестов); машинночитаемая версия — [docs/openapi.yaml](docs/openapi.yaml)
@@ -321,9 +321,10 @@ npm run dev:api
 | 9 | Варианты ответа | 6 | Генерация из четырёх частей, статусы, одобрение |
 | 10 | База знаний | 6 | Факты автора, RAG-поиск по векторам |
 | 11 | Служебные | 7 | Журнал расходов, `golden-dataset`, Evals |
-| | **Итого** | **59** | **11 групп** |
+| 12 | Биллинг | 2 | Статус тарифа, счёт Telegram Stars |
+| | **Итого** | **61** | **12 групп** |
 
-Схема базы: 14 таблиц, 17 внешних ключей, каскадное удаление и `SET NULL` для
+Схема базы: 14 доменных таблиц + 4 служебные (`_migrations`, `login_codes`, `subscriptions`, `payments`), 19 внешних ключей, каскадное удаление и `SET NULL` для
 журнала расходов, триггеры `updated_at`, неизменяемость `lint_reports`,
 HNSW-индекс для косинусного поиска. Схема живёт в `db/sql/` и применяется
 миграциями — второго источника истины (ORM, initdb) нет.
@@ -433,12 +434,12 @@ curl -s https://<ваш-сервис>.onrender.com/health
 | Миграции на PGlite | `npm run db:migrate` | файлы `001` + `002`, 14 таблиц; повторный запуск идемпотентен |
 | Сброс и пересоздание схемы | `npm run db:reset` | схема пересоздана, 14 таблиц |
 | Демо-данные | `npm run db:seed` | 2 пользователя, 4 канала, 10 эталонов, посты, комментарии, векторы |
-| Тесты движков | `npm run test:engine` | 49 из 49 |
-| Тесты API | `npm run test:api` | 93 из 93 на PGlite в памяти (11 групп, права, ошибки, лимиты, пагинация) |
-| Все тесты | `npm run test` | 142 из 142 (49 + 93) |
+| Тесты движков | `npm run test:engine` | 55 из 55 |
+| Тесты API | `npm run test:api` | 165 из 165 на PGlite в памяти (12 групп, права, ошибки, лимиты, пагинация, биллинг) |
+| Все тесты | `npm run test` | 220 из 220 (55 + 165) |
 | Сквозные проверки API | `npm run test:e2e` | 57 из 57 по HTTP на PGlite в памяти |
-| Ревизия схемы БД | `npm run test:db` | 14 таблиц, 17 внешних ключей, каскады/триггеры/HNSW |
-| Контракт API | `npm run test:contract` | 11 проверок, включая 59 операций OpenAPI |
+| Ревизия схемы БД | `npm run test:db` | 14 доменных таблиц (+4 служебные), 19 внешних ключей, каскады/триггеры/HNSW |
+| Контракт API | `npm run test:contract` | 11 проверок, включая 64 операции OpenAPI |
 | Проверка типов API | `npm run typecheck` | без ошибок (strict, `erasableSyntaxOnly`) |
 | Сборка | `npm run build` | `apps/web/dist` + `apps/api/dist` |
 | Сборка клиента отдельно | `npm run build -w @blogos/web` | `index.html` + хешированные `assets/` |
@@ -456,7 +457,7 @@ curl -s https://<ваш-сервис>.onrender.com/health
 
 ## Документация
 
-- [docs/API.md](docs/API.md) — контракт 59 методов: тела, ответы, коды ошибок, права.
+- [docs/API.md](docs/API.md) — контракт 61 метода: тела, ответы, коды ошибок, права.
 - [docs/openapi.yaml](docs/openapi.yaml) — тот же контракт в формате OpenAPI 3.1.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — как устроена целевая версия и почему.
 - [docs/DECISIONS.md](docs/DECISIONS.md) — все принятые решения и открытые вопросы.

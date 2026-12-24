@@ -18,6 +18,22 @@ export interface TelegramUser {
   is_bot?: boolean
 }
 
+export interface TelegramSuccessfulPayment {
+  currency: string
+  total_amount: number
+  invoice_payload: string
+  telegram_payment_charge_id: string
+  provider_payment_charge_id?: string
+}
+
+export interface TelegramPreCheckoutQuery {
+  id: string
+  from?: TelegramUser
+  currency: string
+  total_amount: number
+  invoice_payload: string
+}
+
 export interface TelegramMessage {
   message_id: number
   // date — unix-время сообщения; используется как posted_at комментария.
@@ -25,12 +41,14 @@ export interface TelegramMessage {
   chat: { id: number; type: string; username?: string; title?: string }
   from?: TelegramUser
   text?: string
+  successful_payment?: TelegramSuccessfulPayment
 }
 
 export interface TelegramUpdate {
   update_id: number
   message?: TelegramMessage
   edited_message?: TelegramMessage
+  pre_checkout_query?: TelegramPreCheckoutQuery
 }
 
 function botToken(): string {
@@ -144,6 +162,48 @@ export async function sendMessage(chatId: number, text: string): Promise<void> {
   } catch (error) {
     console.warn('[telegram] не удалось отправить сообщение:', error instanceof Error ? error.message : error)
   }
+}
+
+export interface SendInvoiceInput {
+  chatId: number
+  title: string
+  description: string
+  payload: string
+  prices: Array<{ label: string; amount: number }>
+  currency?: string
+  protectContent?: boolean
+}
+
+/**
+ * Выставляет счёт в чат. Для Telegram Stars (XTR) provider_token не передаётся —
+ * это обязательное правило Bot API: платёжный провайдер для звёзд встроенный.
+ */
+export async function sendInvoice(input: SendInvoiceInput): Promise<void> {
+  await callApi('sendInvoice', {
+    chat_id: input.chatId,
+    title: input.title,
+    description: input.description,
+    payload: input.payload,
+    currency: input.currency ?? 'XTR',
+    prices: input.prices,
+    protect_content: input.protectContent ?? true,
+  })
+}
+
+/**
+ * Ответ на pre_checkout_query. Telegram требует ответить ВСЕГДА (даже отказом),
+ * иначе будет повторять запрос и оплата не пройдёт.
+ */
+export async function answerPreCheckoutQuery(
+  preCheckoutQueryId: string,
+  ok: boolean,
+  errorMessage?: string,
+): Promise<void> {
+  await callApi('answerPreCheckoutQuery', {
+    pre_checkout_query_id: preCheckoutQueryId,
+    ok,
+    ...(errorMessage ? { error_message: errorMessage } : {}),
+  })
 }
 
 /** Кнопка меню бота открывает клиент BlogOS как Mini App (если задан адрес). */

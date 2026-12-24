@@ -1,4 +1,4 @@
-/** Сквозные правила: 62 маршрута (59 доменных + 3 входа через бота), 401, 403, 404 на чужое, 409 на дубли, алиас. */
+/** Сквозные правила: 64 маршрута (61 доменный + 3 входа через бота), 401, 403, 404 на чужое, 409 на дубли, алиас. */
 import test, { after, before } from 'node:test'
 import assert from 'node:assert/strict'
 import {
@@ -42,7 +42,7 @@ test('DELETE с content-type: application/json и без тела → 400, а н
   assert.equal((response.body as { error: { code: string } }).error.code, 'validation_error')
 })
 
-test('зарегистрировано ровно 62 метода (корень и /api/v1)', async () => {
+test('зарегистрировано ровно 64 метода (корень и /api/v1)', async () => {
   const app = await getApp()
   const normalize = (url: string): string => url.replace(/^\/api\/v1(?=\/|$)/, '') || '/'
   const service = new Set(['/health', '/', '/*', '*'])
@@ -51,9 +51,9 @@ test('зарегистрировано ровно 62 метода (корень 
     (route) => !service.has(route.url) && !route.url.startsWith('/internal'),
   )
   const unique = new Set(domain.map((route) => `${route.method} ${normalize(route.url)}`))
-  assert.equal(unique.size, 62)
-  assert.equal(domain.filter((route) => !route.url.startsWith('/api/v1')).length, 62)
-  assert.equal(domain.filter((route) => route.url.startsWith('/api/v1')).length, 62)
+  assert.equal(unique.size, 64)
+  assert.equal(domain.filter((route) => !route.url.startsWith('/api/v1')).length, 64)
+  assert.equal(domain.filter((route) => route.url.startsWith('/api/v1')).length, 64)
   // Внутренний стенд качества живёт отдельно и не дублируется в /api/v1.
   assert.equal(internal.filter((route) => route.method === 'POST' && route.url === '/internal/eval').length, 1)
   assert.equal(

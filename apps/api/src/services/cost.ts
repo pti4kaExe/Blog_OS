@@ -11,6 +11,7 @@ import { env, isProd } from '../env.ts'
 import { budgetExceeded, notFound } from '../errors.ts'
 import { query, queryOne, toNum } from '../db.ts'
 import { assertRateAllowed } from './authRateLimit.ts'
+import { assertAiAccessForAuthor } from './billing.ts'
 
 export interface BudgetState {
   authorProfileId: number
@@ -88,6 +89,13 @@ export async function assertAiBudget(
     : (isProd ? env.AI_CALLS_PER_MINUTE : 1000)
   assertRateAllowed(`ai:${authorId}`, limit, 60_000, "Слишком много AI-вызовов: подождите минуту")
 
+  // 1. Гейтинг тарифа: истёкший триал/подписка или исчерпанная квота AI-действий.
+  //    Проверяется до лимита расходов и до вызова модели — 402 payment_required
+  //    или ai_quota_exceeded. Правиловые откаты внутри уже пропущенных запросов
+  //    сюда не попадают: они не делают новых вызовов модели.
+  await assertAiAccessForAuthor(authorId)
+
+  // 2. Существующая логика месячного лимита расходов канала.
   const state = await getBudgetState(authorId)
   if (state.blocked && options.strict) throw budgetExceeded()
   return state

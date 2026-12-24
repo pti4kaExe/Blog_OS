@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: BlogOS API
   version: 2.0.0
-  summary: Серверное API BlogOS — 12 групп, 62 метода (59 по контракту + 3 входа через бота)
+  summary: Серверное API BlogOS — 13 групп, 64 метода (61 по контракту + 3 входа через бота)
   description: |
     Машинночитаемое описание контракта [`docs/API.md`](./API.md) — единственного
     источника истины для сервера, клиента и тестов. ТЗ v1.1, разделы 8 и 12.
@@ -59,6 +59,8 @@ tags:
     description: 6 методов — ответы из четырёх частей, одобрение без выдуманных фактов
   - name: База знаний
     description: 6 методов — факты автора, RAG-поиск по HNSW
+  - name: Биллинг
+    description: Триал, лимиты AI-действий и оплата Telegram Stars
   - name: Служебные
     description: 7 методов — журнал расходов, golden-dataset и Evals (только admin)
 
@@ -1558,6 +1560,57 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /billing/status:
+    get:
+      tags: [Биллинг]
+      operationId: getBillingStatus
+      summary: Тариф, лимиты и использование AI-действий
+      description: 'trial — 3 дня с регистрации, 1 канал, 20 AI-действий всего; starter («Старт») — 490 ₽/мес (250 звёзд), 1 канал, 150 AI-действий/30 дней; pro («Про») — 990 ₽/мес (500 звёзд), 3 канала, 500 AI-действий/30 дней. AI-действие — строка generation_runs по каналам пользователя. status: trial | active | expired.'
+      responses:
+        '200':
+          description: Статус подписки и тарифы
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingStatus' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/Internal' }
+  /billing/checkout:
+    post:
+      tags: [Биллинг]
+      operationId: billingCheckout
+      summary: Выставить счёт Telegram Stars за тариф
+      description: 'Создаёт pending-платёж и отправляет счёт Stars в чат с ботом (XTR, protect_content, без provider_token). Ошибки: 400 validation_error — неизвестный тариф; 409 telegram_not_linked — нет привязанного Telegram; 503 telegram_unavailable — Telegram недоступен.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [plan]
+              additionalProperties: false
+              properties:
+                plan: { type: string, enum: [starter, pro] }
+            example: { plan: starter }
+      responses:
+        '200':
+          description: Счёт отправлен в бота
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/BillingCheckout' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: 409 telegram_not_linked — у пользователя нет привязанного Telegram
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+        '500': { $ref: '#/components/responses/Internal' }
+        '503':
+          description: 503 telegram_unavailable — Telegram Bot API недоступен
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
 components:
   securitySchemes:
     bearerAuth:
@@ -1792,7 +1845,11 @@ components:
                 - not_found
                 - conflict
                 - unprocessable
+                - payment_required
+                - ai_quota_exceeded
                 - ai_budget_exceeded
+                - telegram_not_linked
+                - telegram_unavailable
                 - rate_limited
                 - upstream_unavailable
                 - not_configured
@@ -2830,3 +2887,54 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+    BillingPlan:
+      type: object
+      additionalProperties: false
+      required: [id, title, price_rub, stars, channels, ai_per_month, days]
+      properties:
+        id: { type: string, enum: [starter, pro] }
+        title: { type: string }
+        price_rub: { type: integer }
+        stars: { type: integer }
+        channels: { type: integer }
+        ai_per_month: { type: integer }
+        days: { type: integer }
+    BillingUsage:
+      type: object
+      additionalProperties: false
+      required: [used, limit]
+      properties:
+        used: { type: integer, minimum: 0 }
+        limit: { type: integer, minimum: 0 }
+    BillingStatus:
+      type: object
+      additionalProperties: false
+      required: [plan, status, trial_ends_at, period_end, days_left, ai, channels, plans, bot_username, currency]
+      properties:
+        plan: { type: string, enum: [trial, starter, pro] }
+        status: { type: string, enum: [trial, active, expired] }
+        trial_ends_at:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        period_end:
+          oneOf:
+            - { type: string, format: date-time }
+            - { type: 'null' }
+        days_left: { type: integer, minimum: 0 }
+        ai: { $ref: '#/components/schemas/BillingUsage' }
+        channels: { $ref: '#/components/schemas/BillingUsage' }
+        plans:
+          type: array
+          items: { $ref: '#/components/schemas/BillingPlan' }
+        bot_username: { type: string }
+        currency: { type: string, enum: [XTR] }
+    BillingCheckout:
+      type: object
+      additionalProperties: false
+      required: [ok, plan, stars, message]
+      properties:
+        ok: { type: boolean }
+        plan: { type: string, enum: [starter, pro] }
+        stars: { type: integer }
+        message: { type: string }

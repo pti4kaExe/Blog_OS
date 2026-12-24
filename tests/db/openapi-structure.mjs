@@ -8,14 +8,14 @@
  * OpenAPI: пути на отступе 2, методы на отступе 4, компоненты на 2/4.
  *
  * Проверяется:
- *   1. все методы из docs/API.md (59 по контракту + 3 входа через бота) присутствуют в openapi.yaml (и наоборот);
+ *   1. все методы из docs/API.md (61 по контракту + 3 входа через бота) присутствуют в openapi.yaml (и наоборот);
  *   2. нет дублей path+method и дублей operationId;
- *   3. 12 тегов совпадают с группами API.md, у каждой операции есть тег;
+ *   3. 13 тегов совпадают с группами API.md, у каждой операции есть тег;
  *   4. у каждой операции есть responses с кодом 2xx;
  *   5. встречаются все коды ошибок контракта: 400/401/402/403/404/409/422/429/500/502/503;
  *   6. security: глобальный bearerAuth, у /auth/telegram — security: [];
  *   7. все $ref разрешаются в components;
- *   8. ErrorEnvelope и 11 кодов error.code на месте;
+ *   8. ErrorEnvelope и 15 кодов error.code на месте;
  *   9. пагинация: параметры limit/cursor объявлены, next_cursor встречается не реже числа списков;
  *  10. нет табов и пустых операций.
  *
@@ -139,12 +139,12 @@ const extra = [...yamlOpSet].filter((k) => !opsFromApiSet.has(k))
 
 check(
   'Все методы из docs/API.md описаны в openapi.yaml',
-  `62 операции: ${opsFromApi.length}`,
+  `64 операции: ${opsFromApi.length}`,
   `${opsFromYaml.length} операций; отсутствуют: ${missing.length}; лишние: ${extra.length}`,
-  opsFromApi.length === 62 && missing.length === 0 && extra.length === 0,
+  opsFromApi.length === 64 && missing.length === 0 && extra.length === 0,
   missing.length || extra.length
     ? `Отсутствуют: ${missing.join('; ') || '—'} | Лишние: ${extra.join('; ') || '—'}`
-    : 'Состав совпадает, количество 62',
+    : 'Состав совпадает, количество 64',
 )
 
 const dupOps = [...yamlOpIndex.entries()].filter(([, lineNos]) => lineNos.length > 1)
@@ -165,19 +165,19 @@ check(
   operationIds.length === opsFromYaml.length && dupOperationIds.length === 0,
 )
 
-// ─── 5. Теги: 11 групп ───────────────────────────────────────────────────────
+// ─── 5. Теги: 12 групп ───────────────────────────────────────────────────────
 const declaredTags = [...openapi.matchAll(/^  - name: (.+)$/gm)].map((m) => m[1].trim())
 const apiGroupTitles = apiGroups.map((g) => g.title)
-// В API.md 11 групп контракта; в OpenAPI 12 тегов — добавлен тег
+// В API.md 12 групп контракта; в OpenAPI 13 тегов — добавлен тег
 // «Вход через Telegram-бота» для трёх служебных методов входа.
 const INFRA_TAG = 'Вход через Telegram-бота'
 const tagsMatch =
-  declaredTags.length === 12 &&
-  apiGroupTitles.length === 11 &&
+  declaredTags.length === 13 &&
+  apiGroupTitles.length === 12 &&
   apiGroupTitles.every((t) => declaredTags.includes(t)) &&
   declaredTags.includes(INFRA_TAG)
 check(
-  '12 тегов совпадают с группами docs/API.md',
+  '13 тегов совпадают с группами docs/API.md',
   apiGroupTitles.join(', '),
   declaredTags.join(', '),
   tagsMatch,
@@ -190,7 +190,7 @@ const missingTags = opsFromYaml.filter((o) => !o.tagsLine).map((o) => `${o.metho
 const missingResponses = opsFromYaml.filter((o) => !o.responsesLine).map((o) => `${o.method} ${o.path}`)
 check(
   'У каждой операции есть tags и responses',
-  'tags и responses в каждом из 59 блоков',
+  'tags и responses в каждом из 64 блоков',
   `без tags: ${missingTags.length}, без responses: ${missingResponses.length}`,
   missingTags.length === 0 && missingResponses.length === 0,
   [...missingTags, ...missingResponses].join('; '),
@@ -252,13 +252,17 @@ const ERROR_CODES = [
   'rate_limited',
   'upstream_unavailable',
   'not_configured',
+  'payment_required',
+  'ai_quota_exceeded',
+  'telegram_not_linked',
+  'telegram_unavailable',
   'internal',
 ]
 const hasEnvelope = componentDefs.schemas.has('ErrorEnvelope')
 const codesInSpec = ERROR_CODES.filter((c) => openapi.includes(c))
 check(
-  'ErrorEnvelope { error: { code, message, details } } и все коды ошибок',
-  `схема ErrorEnvelope + 11 кодов: ${ERROR_CODES.join(', ')}`,
+  'ErrorEnvelope { error: { code, message, details } } и все 15 кодов ошибок',
+  `схема ErrorEnvelope + 15 кодов: ${ERROR_CODES.join(', ')}`,
   `ErrorEnvelope: ${hasEnvelope}; кодов найдено: ${codesInSpec.length}`,
   hasEnvelope && codesInSpec.length === ERROR_CODES.length,
   ERROR_CODES.filter((c) => !openapi.includes(c)).join(', '),

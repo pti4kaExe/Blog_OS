@@ -6,6 +6,7 @@ import { requireUser } from '../auth.ts'
 import { listQuerySchema, parseBody, parseQuery, paramsId, toListOptions } from '../lib/query.ts'
 import { ownKnowledge, ownProfile } from '../repositories/access.ts'
 import * as knowledge from '../repositories/knowledge.ts'
+import { assertEmbeddingsModelAccess } from '../services/billing.ts'
 import { recalcKnowledgeEmbeddings, searchKnowledge } from '../services/embeddings/store.ts'
 
 const createSchema = z.object({
@@ -45,6 +46,7 @@ export async function knowledgeRoutes(app: FastifyInstance): Promise<void> {
       const profileId = paramsId(request.params)
       await ownProfile(request.user!.id, profileId)
       const query = parseQuery(searchSchema, request.query)
+      await assertEmbeddingsModelAccess(profileId)
       const result = await searchKnowledge(profileId, query.q, query.limit)
       return reply.status(200).send(result)
     },
@@ -58,6 +60,7 @@ export async function knowledgeRoutes(app: FastifyInstance): Promise<void> {
       const profileId = paramsId(request.params)
       await ownProfile(request.user!.id, profileId)
       const body = parseBody(createSchema, request.body)
+      await assertEmbeddingsModelAccess(profileId)
       const created = await knowledge.create(profileId, {
         title: body.title,
         content: body.content,
@@ -77,8 +80,9 @@ export async function knowledgeRoutes(app: FastifyInstance): Promise<void> {
   // PATCH /knowledge/{id} — правка пересчитывает вектор.
   app.patch('/knowledge/:id', { preHandler: requireUser }, async (request, reply) => {
     const knowledgeId = paramsId(request.params)
-    await ownKnowledge(request.user!.id, knowledgeId)
+    const fact = await ownKnowledge(request.user!.id, knowledgeId)
     const body = parseBody(updateSchema, request.body)
+    if (body.content !== undefined) await assertEmbeddingsModelAccess(Number(fact.author_id))
     const updated = await knowledge.update(knowledgeId, {
       ...(body.title !== undefined ? { title: body.title } : {}),
       ...(body.content !== undefined ? { content: body.content } : {}),

@@ -20,5 +20,9 @@ process.env.REDIS_URL = ''
 process.env.COST_WARN_RATIO = '0.8'
 process.env.LLM_TIMEOUT_MS = '5000'
 process.env.MIGRATE_TOKEN = 'test-internal-token'
+// Биллинг: в общем прогоне тестов квота триала поднята, чтобы сценарии с
+// множеством AI-вызовов (один демо-пользователь на весь процесс) не упирались
+// в 20 действий. billing.test.ts временно выставляет реальное значение 20.
+process.env.BILLING_TRIAL_AI_ACTIONS = '100000'
 
 export {}

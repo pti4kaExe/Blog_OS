@@ -18,6 +18,10 @@ export type ErrorCode =
   | 'rate_limited'
   | 'upstream_unavailable'
   | 'not_configured'
+  | 'payment_required'
+  | 'ai_quota_exceeded'
+  | 'telegram_not_linked'
+  | 'telegram_unavailable'
   | 'internal'
 
 const STATUS: Record<ErrorCode, number> = {
@@ -31,6 +35,10 @@ const STATUS: Record<ErrorCode, number> = {
   rate_limited: 429,
   upstream_unavailable: 502,
   not_configured: 503,
+  payment_required: 402,
+  ai_quota_exceeded: 402,
+  telegram_not_linked: 409,
+  telegram_unavailable: 503,
   internal: 500,
 }
 
@@ -68,6 +76,22 @@ export const budgetExceeded = (message = 'Месячный лимит расхо
   new AppError('ai_budget_exceeded', message, { fallback: 'rules' })
 
 export const rateLimited = (message = 'Слишком часто') => new AppError('rate_limited', message)
+
+/** Подписка неактивна или триал истёк: AI-функции закрыты до оплаты. */
+export const paymentRequired = (message: string, details?: Record<string, unknown>) =>
+  new AppError('payment_required', message, details)
+
+/** Исчерпан тарифный лимит AI-действий за период. */
+export const aiQuotaExceeded = (message: string, details?: Record<string, unknown>) =>
+  new AppError('ai_quota_exceeded', message, details)
+
+/** У пользователя нет привязанного Telegram: счёт Stars отправить некуда. */
+export const telegramNotLinked = (message = 'Telegram не привязан к аккаунту — войдите через бота') =>
+  new AppError('telegram_not_linked', message, { reason: 'telegram_not_linked' })
+
+/** Telegram Bot API недоступен при выставлении счёта. */
+export const telegramUnavailable = (message = 'Telegram недоступен — попробуйте позже', details?: Record<string, unknown>) =>
+  new AppError('telegram_unavailable', message, details)
 
 export const upstreamUnavailable = (message: string, details?: Record<string, unknown>) =>
   new AppError('upstream_unavailable', message, details)

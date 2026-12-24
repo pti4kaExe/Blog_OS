@@ -107,9 +107,9 @@ const EXPECTED_TABLES = [
   'users',
 ]
 
-// Служебные таблицы вне 14 доменных: журнал миграций и одноразовые коды входа.
-// Вторая появилась с входом через Telegram-бота (миграция 003).
-const SERVICE_TABLES = ['_migrations', 'login_codes']
+// Служебные таблицы вне 14 доменных: журнал миграций, одноразовые коды входа
+// (миграция 003) и две таблицы биллинга (миграция 006).
+const SERVICE_TABLES = ['_migrations', 'login_codes', 'subscriptions', 'payments']
 
 const tables = (await q(
   `SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename`,
@@ -119,7 +119,7 @@ const domainTables = tables.filter((t) => !SERVICE_TABLES.includes(t))
 const extraTables = domainTables.filter((t) => !EXPECTED_TABLES.includes(t))
 
 record(
-  'Ровно 14 доменных таблиц (+ служебные _migrations, login_codes)',
+  'Ровно 14 доменных таблиц (+ служебные _migrations, login_codes, subscriptions, payments)',
   '14 доменных: ' + EXPECTED_TABLES.join(', '),
   `${tables.length} всего, из них доменных ${domainTables.length}: ${domainTables.join(', ')}`,
   domainTables.length === 14 && EXPECTED_TABLES.every((t) => domainTables.includes(t)),
@@ -163,12 +163,12 @@ for (const fk of parsedFks) {
 
 record(
   'Количество внешних ключей',
-  'по ТЗ (раздел 7) и шапке DDL — ровно 17',
+  'по ТЗ (раздел 7) 17 + 2 служебных FK биллинга = 19',
   `${parsedFks.length} фактических FK`,
-  parsedFks.length === 17,
-  parsedFks.length === 17
+  parsedFks.length === 19,
+  parsedFks.length === 19
     ? 'Совпадает с документацией'
-    : `Расхождение документации и схемы: ТЗ (раздел 7) и db/sql/001_schema.sql говорят «17 внешних ключей», фактически их ${parsedFks.length}`,
+    : `Расхождение документации и схемы: 17 FK по ТЗ + 2 биллинга (subscriptions.user_id, payments.user_id), фактически их ${parsedFks.length}`,
 )
 
 const EXPECTED_FKS = [
@@ -189,6 +189,8 @@ const EXPECTED_FKS = [
   ['embeddings', 'knowledge_id', 'knowledge_base', 'CASCADE'],
   ['eval_results', 'generation_run_id', 'generation_runs', 'CASCADE'],
   ['eval_results', 'golden_id', 'golden_dataset', 'CASCADE'],
+  ['subscriptions', 'user_id', 'users', 'CASCADE'],
+  ['payments', 'user_id', 'users', 'SET NULL'],
 ]
 
 const actualFkSet = new Set(parsedFks.map((f) => `${f.table}.${f.column}→${f.refTable}.${f.onDelete}`))
@@ -199,7 +201,7 @@ const extraFks = [...actualFkSet].filter(
 
 record(
   'Состав и правила ON DELETE каждого FK',
-  '13 CASCADE + 4 SET NULL, состав по ТЗ (разделы 4, 7)',
+  '14 CASCADE + 5 SET NULL (17 по ТЗ + 2 биллинга)',
   `${parsedFks.filter((f) => f.onDelete === 'CASCADE').length} CASCADE + ${
     parsedFks.filter((f) => f.onDelete === 'SET NULL').length
   } SET NULL`,
@@ -551,9 +553,9 @@ group('4. Триггеры: updated_at и неизменяемость lint_repo
 
   record(
     'Триггеры blogos_touch_updated_at на изменяемых таблицах',
-    `10 таблиц: ${EXPECTED_TOUCH.join(', ')}`,
+    `12 таблиц: ${EXPECTED_TOUCH.join(', ')}`,
     `${touchTables.length} таблиц: ${[...touchTables].sort().join(', ')}`,
-    touchTables.length === 10 &&
+    touchTables.length === 12 &&
       EXPECTED_TOUCH.every((t) => touchTables.includes(t)) &&
       triggers.every((t) => t.enabled !== 'D'),
     'Таблицы без updated_at (generation_runs, lint_reports, embeddings, eval_results) триггера не имеют — это верно',
@@ -972,18 +974,18 @@ group('6. Идемпотентность DDL и служебные катало�
   const after = await one(
     `SELECT (SELECT count(*)::int FROM pg_tables WHERE schemaname='public') AS tables,
             (SELECT count(*)::int FROM pg_tables
-              WHERE schemaname='public' AND tablename <> ALL(ARRAY['_migrations','login_codes'])) AS domain_tables,
+              WHERE schemaname='public' AND tablename <> ALL(ARRAY['_migrations','login_codes','subscriptions','payments'])) AS domain_tables,
             (SELECT count(*)::int FROM pg_constraint c JOIN pg_class t ON t.oid=c.conrelid
               JOIN pg_namespace n ON n.oid=t.relnamespace
               WHERE c.contype='f' AND n.nspname='public') AS fks`,
   )
   record(
     'Повторное применение всех миграций (идемпотентность)',
-    'повторный запуск не падает; 14 доменных таблиц + служебные и 17 FK остаются',
+    'повторный запуск не падает; 14 доменных таблиц + служебные и 19 FK остаются',
     reapplyError
       ? `ошибка: ${reapplyError}`
       : `повторный запуск прошёл: ${JSON.stringify(after)}`,
-    !reapplyError && Number(after.domain_tables) === 14 && Number(after.fks) === 17,
+    !reapplyError && Number(after.domain_tables) === 14 && Number(after.fks) === 19,
     reapplyError ?? undefined,
   )
 }

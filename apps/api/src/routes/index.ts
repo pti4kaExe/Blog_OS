@@ -11,11 +11,12 @@ import { responseRoutes } from './responses.ts'
 import { knowledgeRoutes } from './knowledge.ts'
 import { serviceRoutes } from './service.ts'
 import { internalRoutes } from './internal.ts'
+import { billingRoutes } from './billing.ts'
 
 /**
  * Регистрация всех групп методов API.
  *
- * Контракт: docs/API.md, 11 групп, 59 методов. Каждая группа доступна дважды:
+ * Контракт: docs/API.md, 12 групп, 61 метод. Каждая группа доступна дважды:
  * в корне (`/auth/telegram`) и по алиасу `/api/v1/...` — один и тот же плагин
  * регистрируется без префикса и повторно с префиксом. /health живёт в app.ts
  * и не дублируется.
@@ -32,13 +33,14 @@ const GROUPS = [
   responseRoutes, // 9. варианты ответа — 6
   knowledgeRoutes, // 10. база знаний — 6
   serviceRoutes, // 11. служебные — 7
+  billingRoutes, // 12. биллинг — 2
 ] as const
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   app.get('/', async () => ({
     name: 'BlogOS API',
     version: '2.0.0',
-    methods: 59,
+    methods: 61,
     docs: '/api/v1 · docs/API.md',
   }))
 
