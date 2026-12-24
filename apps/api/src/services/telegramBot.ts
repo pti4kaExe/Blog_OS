@@ -103,6 +103,27 @@ export async function registerWebhook(
   return { configured: true, url }
 }
 
+/**
+ * Самовосстановление вебхука: если Telegram смотрит не на наш адрес (например,
+ * его перехватил другой стенд), перерегистрируем на текущий.
+ * Возвращает true, если вебхук пришлось вернуть.
+ */
+export async function ensureWebhook(baseUrl?: string): Promise<boolean> {
+  const publicUrl = (baseUrl ?? env.PUBLIC_API_URL).trim().replace(/\/$/, '')
+  if (!telegramLoginConfigured() || !publicUrl) return false
+  const expected = `${publicUrl}/telegram/webhook`
+  try {
+    const info = await getWebhookInfo()
+    if (info.url === expected) return false
+    await registerWebhook(publicUrl)
+    console.warn(`[telegram] вебхук смотрел на ${info.url ?? 'пусто'} — вернули на ${expected}`)
+    return true
+  } catch (error) {
+    console.warn(`[telegram] не удалось проверить вебхук: ${String((error as Error)?.message ?? error)}`)
+    return false
+  }
+}
+
 export async function getWebhookInfo(): Promise<{
   url?: string
   pending_update_count?: number

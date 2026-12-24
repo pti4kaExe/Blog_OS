@@ -15,7 +15,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { FastifyInstance, FastifyRequest } from 'fastify'
 import { z } from 'zod'
-import { env } from '../env.ts'
+import { env, isTest } from '../env.ts'
 import { requireUser, signToken, verifyTelegramInitData } from '../auth.ts'
 import { unauthorized, validationError, notConfigured } from '../errors.ts'
 import { parseBody } from '../lib/query.ts'
@@ -27,6 +27,7 @@ import { handleBotMessage } from '../services/telegramOnboarding.ts'
 import {
   botUsername,
   displayName,
+  ensureWebhook,
   sendMessage,
   telegramLoginConfigured,
   webhookSecret,
@@ -124,6 +125,18 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
       throw notConfigured('Вход через Telegram-бота')
     }
     assertRateAllowed(`start:${clientIp(request)}`, 10, 60_000, 'Слишком много попыток входа')
+
+    // Самовосстановление: другой стенд (Render) мог перехватить вебхук на себя.
+    // Проверяем адрес при каждом входе — это дешевле, чем ловить «бот не работает».
+    if (!isTest) {
+      const headers = request.headers ?? {}
+      const rawHost = headers['x-forwarded-host'] ?? headers.host
+      const host = String(Array.isArray(rawHost) ? rawHost[0] : (rawHost ?? '')).split(',')[0]?.trim() ?? ''
+      const rawProto = headers['x-forwarded-proto'] ?? request.protocol
+      const proto = String(Array.isArray(rawProto) ? rawProto[0] : (rawProto ?? 'https')).split(',')[0]?.trim() ?? 'https'
+      const base = env.PUBLIC_API_URL || (host ? `${proto}://${host}` : '')
+      if (base) await ensureWebhook(base)
+    }
 
     const row = await createCode()
     const username = botUsername()
